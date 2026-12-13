@@ -1,0 +1,25 @@
+{
+  "name": "lagless",
+  "version": "0.1.0",
+  "description": "A multiplayer arena that feels instant at 250 ms ping: client prediction, server reconciliation, interpolation and lag compensation from scratch.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "server": "tsx src/server/node.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ws": "8.18.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "@types/ws": "8.18.1",
+    "tsx": "4.20.3",
+    "typescript": "5.8.3",
+    "vite": "6.3.5",
+    "vitest": "3.2.4"
+  }
+}

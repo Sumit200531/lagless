@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LAGLESS</title>
+<meta name="description" content="A multiplayer arena that feels instant at 250 ms ping. Client prediction, server reconciliation, interpolation and lag compensation, built from scratch. Flip each one off and feel the difference.">
+<meta name="theme-color" content="#0B0C1E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230B0C1E'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23FF6FA5'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%2362D9FF' stroke-width='2' stroke-dasharray='3 3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: title bar → [your screen | server truth + netcode switches] → network sliders + live stats → how it works.
+   One neon accent (sakura) for "you", cyan for the machinery. */
+:root{
+  --bg:#0B0C1E; --panel:#12142C; --raise:#1A1D3B; --line:#2A2E57; --ink:#ECEBFF; --soft:#9C9CC8;
+  --sakura:#FF6FA5; --cyan:#62D9FF; --gold:#FFC857; --ok:#7CE3A4; --bad:#FF6B6B;
+  --arena:#0A0B1C; --arena2:#17183A; --grid:rgba(160,160,255,.06); --pillar:#090A18;
+  --display:"Dela Gothic One","Zen Kaku Gothic New",system-ui,sans-serif;
+  --sans:"Zen Kaku Gothic New",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans)}
+a{color:var(--cyan)}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:6px}
+.wrap{max-width:1280px;margin:0 auto;padding-inline:16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-block:16px}
+.logo{font:400 28px/1 var(--display);letter-spacing:.04em;display:flex;align-items:center;gap:12px}
+.logo i{width:14px;height:14px;border-radius:50%;background:var(--sakura);box-shadow:0 0 14px var(--sakura),0 0 0 5px rgba(255,111,165,.18)}
+.logo small{font:500 12px var(--mono);color:var(--soft);letter-spacing:.08em}
+.tag{color:var(--soft);max-width:60ch;margin:0}
+.tag b{color:var(--ink)}
+header nav{display:flex;gap:14px;font-size:14px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:16px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
+.screen{position:relative;overflow:hidden}
+.screen canvas{display:block;width:100%;aspect-ratio:1/1;max-height:76vh;cursor:none;touch-action:none}
+.screen .cap{position:absolute;left:12px;top:10px;display:flex;gap:8px;align-items:center;pointer-events:none}
+.pill{font:500 11.5px var(--mono);letter-spacing:.06em;padding:3px 9px;border-radius:999px;background:rgba(11,12,30,.75);border:1px solid var(--line);color:var(--soft)}
+.pill.me{color:var(--sakura);border-color:rgba(255,111,165,.5)}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font:400 22px var(--display);color:var(--gold);text-shadow:0 2px 12px #000}
+.side{display:flex;flex-direction:column;gap:16px}
+.truth canvas{display:block;width:100%;aspect-ratio:1/1}
+.truth .cap{padding:10px 12px 0;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.truth .cap b{font:400 14px var(--display);letter-spacing:.04em}
+.truth .cap span{font-size:12.5px;color:var(--soft)}
+.sw{padding:12px 14px;display:grid;gap:10px}
+.sw h3,.net h3,.stats h3{margin:0;font:500 11.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+.toggle{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:start;cursor:pointer}
+.toggle input{appearance:none;width:34px;height:20px;border-radius:999px;background:var(--raise);border:1px solid var(--line);position:relative;margin:2px 0 0;cursor:pointer;transition:background .2s}
+.toggle input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--soft);transition:transform .2s,background .2s}
+.toggle input:checked{background:rgba(98,217,255,.25);border-color:var(--cyan)}
+.toggle input:checked::after{transform:translateX(14px);background:var(--cyan)}
+.toggle b{font-weight:700;font-size:14.5px}
+.toggle span{grid-column:2;color:var(--soft);font-size:13px;line-height:1.4}
+.below{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.9fr);gap:16px;margin-top:16px}
+.net,.stats,.board{padding:14px 16px;display:grid;gap:12px;align-content:start}
+.slider{display:grid;grid-template-columns:76px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:14px}
+.slider output{font:500 13px var(--mono);text-align:right;color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--sakura)}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.presets button,.btn{font:500 12.5px var(--sans);background:var(--raise);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 11px;cursor:pointer}
+.presets button:hover,.btn:hover{border-color:var(--cyan)}
+.presets button.on{border-color:var(--sakura);color:var(--sakura)}
+.grid-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.stat{background:var(--raise);border-radius:10px;padding:8px 10px;min-width:0}
+.stat b{display:block;font:500 18px var(--mono);font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--soft)}
+.stat.warn b{color:var(--gold)}
+.spark{width:100%;height:44px;display:block}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+td{padding:5px 4px;border-bottom:1px solid var(--line)}
+td:last-child,td:nth-child(2){text-align:right;font-family:var(--mono)}
+tr.me td{color:var(--sakura);font-weight:700}
+.keys{font-size:13px;color:var(--soft)}
+kbd{font:500 11.5px var(--mono);background:var(--raise);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--ink)}
+.how{margin-block:40px 60px}
+.how h2{font:400 26px var(--display);margin:0 0 6px;letter-spacing:.02em}
+.how > p{color:var(--soft);max-width:70ch;margin:0 0 18px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.card{padding:16px;display:grid;gap:8px;align-content:start}
+.card h3{margin:0;font:700 16px var(--sans)}
+.card h3 small{display:block;font:400 11.5px var(--display);color:var(--sakura);letter-spacing:.25em;margin-top:4px}
+.card p{margin:0;color:var(--soft);font-size:14px}
+.card code{font:12.5px var(--mono);color:var(--cyan)}
+footer{color:var(--soft);font-size:13px;padding-block:20px 40px;border-top:1px solid var(--line)}
+@media (max-width:1000px){.stage{grid-template-columns:1fr}.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.below{grid-template-columns:1fr 1fr}.cards{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.side,.below,.cards{grid-template-columns:1fr}.logo{font-size:24px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="logo"><i></i>LAGLESS <small>ラグなし</small></div>
+      <p class="tag">A multiplayer arena that <b>feels instant at 250 ms ping</b>. Same netcode ideas as Valorant and Counter-Strike, built from scratch. Turn each technique off and feel what it was doing.</p>
+    </div>
+    <nav><a href="#how">How it works</a><a href="https://github.com/Sumit200531/lagless" target="_blank" rel="noopener">GitHub ↗</a></nav>
+  </header>
+
+  <div class="stage">
+    <div class="panel screen">
+      <canvas id="view" tabindex="0" aria-label="Game view. WASD to move, mouse to aim, click to fire, Shift to dash."></canvas>
+      <div class="cap"><span class="pill me">YOUR SCREEN</span><span class="pill" id="pingPill">ping —</span></div>
+      <div class="overlay" id="overlay" hidden></div>
+    </div>
+    <div class="side">
+      <div class="panel truth">
+        <div class="cap"><b>SERVER TRUTH</b><span id="truthNote">what the server knows, right now</span></div>
+        <canvas id="truth" aria-label="The authoritative server's view of the game"></canvas>
+      </div>
+      <div class="panel sw">
+        <h3>Netcode</h3>
+        <label class="toggle"><input type="checkbox" id="tPred" checked><b>Client prediction</b><span>Move instantly on your screen instead of waiting a round trip for the server.</span></label>
+        <label class="toggle"><input type="checkbox" id="tRec" checked><b>Server reconciliation</b><span>When the server answers, replay the inputs it hasn't seen. Off = you're drawn behind and jerk on every turn.</span></label>
+        <label class="toggle"><input type="checkbox" id="tInt" checked><b>Interpolation</b><span>Draw others 100 ms in the past, smoothly. Off = they teleport 20 times a second.</span></label>
+        <label class="toggle"><input type="checkbox" id="tLag" checked><b>Lag compensation</b><span>The server rewinds time to what you saw when you fired. Off = you must aim ahead of targets.</span></label>
+        <label class="toggle"><input type="checkbox" id="tGhost" checked><b>Show server ghost</b><span>Dashed ring = where the server thinks you are.</span></label>
+      </div>
+    </div>
+  </div>
+
+  <div class="below">
+    <div class="panel net">
+      <h3>Network <span id="netNote"></span></h3>
+      <div class="slider"><label for="sRtt">Ping</label><input type="range" id="sRtt" min="0" max="400" step="10" value="200"><output id="oRtt">200 ms</output></div>
+      <div class="slider"><label for="sJit">Jitter</label><input type="range" id="sJit" min="0" max="80" step="5" value="20"><output id="oJit">20 ms</output></div>
+      <div class="slider"><label for="sLoss">Packet loss</label><input type="range" id="sLoss" min="0" max="20" step="1" value="2"><output id="oLoss">2 %</output></div>
+      <div class="presets" id="presets">
+        <button data-p="0,0,0">LAN</button>
+        <button data-p="40,5,0">Same city</button>
+        <button data-p="90,10,1">Mumbai ↔ Singapore</button>
+        <button data-p="200,20,2" class="on">Mumbai ↔ Frankfurt</button>
+        <button data-p="300,60,8">Train Wi-Fi</button>
+      </div>
+      <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · mouse aim · <kbd>click</kbd> fire · <kbd>Shift</kbd> dash · <button class="btn" id="auto">Autopilot: off</button></p>
+    </div>
+    <div class="panel stats">
+      <h3>Live netcode stats</h3>
+      <div class="grid-stats">
+        <div class="stat"><b id="stRtt">—</b><span>round trip (input → ack)</span></div>
+        <div class="stat" id="stCorrBox"><b id="stCorr">0</b><span>corrections / s</span></div>
+        <div class="stat"><b id="stDown">—</b><span>download</span></div>
+        <div class="stat"><b id="stUp">—</b><span>upload</span></div>
+        <div class="stat"><b id="stPend">0</b><span>inputs awaiting server</span></div>
+        <div class="stat"><b id="stSnap">0</b><span>snapshots / s</span></div>
+      </div>
+      <canvas class="spark" id="spark" aria-label="corrections over the last 30 seconds"></canvas>
+    </div>
+    <div class="panel board">
+      <h3>Scoreboard</h3>
+      <table><tbody id="board"></tbody></table>
+      <div class="presets"><button id="addBot">+ bot</button><button id="rmBot">− bot</button></div>
+    </div>
+  </div>
+
+  <section class="how" id="how">
+    <h2>How it works</h2>
+    <p>The server is the only source of truth: clients send key presses, never positions. Simulating that honestly
+      would make every action wait a full round trip, so the client hides the delay with four tricks.
+      Everything runs in your browser: the server above is the real server code, connected through a simulated network.</p>
+    <div class="cards">
+      <div class="panel card"><h3>Client prediction<small>予測</small></h3><p>Your inputs run through the same deterministic simulation the server uses (<code>shared/sim.ts</code>), so your screen shows where the server <em>will</em> put you.</p></div>
+      <div class="panel card"><h3>Reconciliation<small>照合</small></h3><p>Each snapshot says which input the server processed last. The client resets to that state and replays the rest. With identical simulation, the tests show <b>zero corrections</b> at 200 ms with jitter.</p></div>
+      <div class="panel card"><h3>Interpolation<small>補間</small></h3><p>Snapshots arrive 20 times a second. Other players are drawn 6 ticks in the past, blending between two snapshots, so they glide instead of jumping.</p></div>
+      <div class="panel card"><h3>Lag compensation<small>巻き戻し</small></h3><p>Every input says which moment you were looking at. The server keeps 800 ms of position history and judges your shot against that moment, capped at 600 ms to stop abuse.</p></div>
+    </div>
+  </section>
+
+  <footer>LAGLESS · TypeScript, Canvas, WebSockets · binary protocol, 60 Hz simulation, 20 Hz snapshots · <a href="https://github.com/Sumit200531/lagless" target="_blank" rel="noopener">source</a></footer>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
